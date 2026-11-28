@@ -1,0 +1,31 @@
+From 9ff2bd3c8409fc7456c7c8903efbcd3ab4fda452 Mon Sep 17 00:00:00 2001
+From: p4g <p4g@localhost>
+Date: Sat, 28 Nov 2026 10:01:55 -0500
+Subject: [PATCH] ntdll: Restore GSBASE to the TEB when returning from the
+ macOS SIGSYS handler.
+
+init_handler() switches GSBASE to the pthread TEB, but sigsys_handler()
+returned straight into __wine_syscall_dispatcher_prolog_end, which reads
+the TEB from %gs:0x30. That yields NULL, the dispatcher faults reading
+0x320, and every direct syscall from PE code (e.g. Denuvo in Persona 4
+Golden) fails with STATUS_ACCESS_VIOLATION.
+---
+ dlls/ntdll/unix/signal_x86_64.c | 2 ++
+ 1 file changed, 2 insertions(+)
+
+diff --git a/dlls/ntdll/unix/signal_x86_64.c b/dlls/ntdll/unix/signal_x86_64.c
+index e7b2bf9..76821a4 100644
+--- a/dlls/ntdll/unix/signal_x86_64.c
++++ b/dlls/ntdll/unix/signal_x86_64.c
+@@ -2759,6 +2759,8 @@ static void sigsys_handler( int signal, siginfo_t *siginfo, void *sigcontext )
+         frame->restore_flags |= CONTEXT_CONTROL;
+     }
+     RIP_sig(ucontext) = (ULONG64)__wine_syscall_dispatcher_prolog_end_ptr;
++    /* init_handler() pointed GSBASE at the pthread TEB; the dispatcher reads the TEB from %gs:0x30. */
++    leave_handler( ucontext );
+ }
+ #endif
+ 
+-- 
+2.39.5 (Apple Git-154)
+

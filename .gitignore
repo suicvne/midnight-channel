@@ -60,3 +60,14 @@ fastlane/report.xml
 fastlane/Preview.html
 fastlane/screenshots/**/*.png
 fastlane/test_output
+
+# Midnight Channel
+.DS_Store
+
+# Build output, downloads and Wine build trees:
+build/
+
+# Binaries built from tools/:
+tools/rosetta-smc-repro/smc_cpuid
+tools/steamwebhelper-wrapper/steamwebhelper.exe
+tools/syscall-repro/direct_syscall.exe

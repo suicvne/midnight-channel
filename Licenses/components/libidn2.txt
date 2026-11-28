@@ -1,0 +1,2 @@
+GNU libidn2 2.3.7. Copyright the Free Software Foundation, Inc. Licensed under the GNU LGPL version 3 or later (or GPL version 2 or later); used here under the LGPL v3. Source: https://ftp.gnu.org/gnu/libidn/libidn2-2.3.7.tar.gz
+

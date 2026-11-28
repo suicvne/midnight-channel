@@ -1,0 +1,111 @@
+From 4ab528749372dbbb9d79dc17e8ea83479137a18e Mon Sep 17 00:00:00 2001
+From: p4g <p4g@localhost>
+Date: Fri, 27 Nov 2026 08:57:11 -0500
+Subject: [PATCH 1/2] ntdll: Emulate cpuid instructions skipped by Rosetta 2
+ after in-place code modification.
+
+---
+ dlls/ntdll/unix/signal_x86_64.c | 59 +++++++++++++++++++++++++++++++++
+ 1 file changed, 59 insertions(+)
+
+diff --git a/dlls/ntdll/unix/signal_x86_64.c b/dlls/ntdll/unix/signal_x86_64.c
+index 62be480..e7b2bf9 100644
+--- a/dlls/ntdll/unix/signal_x86_64.c
++++ b/dlls/ntdll/unix/signal_x86_64.c
+@@ -71,6 +71,7 @@
+  * Note that the dispatchers do the syscall directly to avoid using the stack.
+  */
+ extern void _thread_set_tsd_base(uint64_t);
++# include <sys/sysctl.h>
+ #endif
+ 
+ #include "ntstatus.h"
+@@ -90,6 +91,9 @@ WINE_DECLARE_DEBUG_CHANNEL(seh);
+ 
+ static USHORT cs32_sel;  /* selector for %cs in 32-bit mode */
+ static USHORT cs64_sel;  /* selector for %cs in 64-bit mode */
++#ifdef __APPLE__
++static BOOL is_rosetta2;  /* running translated by Rosetta 2 on Apple Silicon */
++#endif
+ static USHORT ds64_sel;  /* selector for %ds/%es/%ss in 64-bit mode */
+ static USHORT fs32_sel;  /* selector for %fs in 32-bit mode */
+ 
+@@ -2107,6 +2111,45 @@ union atl_thunk
+ };
+ #pragma pack(pop)
+ 
++#ifdef __APPLE__
++/**********************************************************************
++ *		emulate_rosetta_smc_cpuid
++ *
++ * Rosetta 2 misses a store that rewrites the instruction directly following it
++ * inside the same translated block (e.g. "add dword [rip+0], key" decrypting a
++ * cpuid in place, as some DRM does) and keeps executing the stale bytes. When
++ * the stale opcode preceding the 0xa2 byte was one byte long, execution then
++ * resumes at 0xa2, which decodes as "mov [moffs64], al" with the next eight
++ * code bytes as the address, and faults. Recognise exactly that situation and
++ * execute the cpuid that the program meant to run.
++ */
++static BOOL emulate_rosetta_smc_cpuid( ucontext_t *sigcontext, const EXCEPTION_RECORD *rec )
++{
++    BYTE *rip = (BYTE *)RIP_sig(sigcontext);
++    BYTE code[10];
++    ULONG64 moffs;
++    unsigned int leaf, subleaf, regs[4];
++
++    if (!is_rosetta2 || CS_sig(sigcontext) != cs64_sel) return FALSE;
++    if (virtual_uninterrupted_read_memory( rip - 1, code, sizeof(code) ) != sizeof(code)) return FALSE;
++    if (code[0] != 0x0f || code[1] != 0xa2) return FALSE;
++    memcpy( &moffs, code + 2, sizeof(moffs) );
++    if (moffs != rec->ExceptionInformation[1]) return FALSE;
++
++    leaf = RAX_sig(sigcontext);
++    subleaf = RCX_sig(sigcontext);
++    __asm__ volatile( "cpuid" : "=a" (regs[0]), "=b" (regs[1]), "=c" (regs[2]), "=d" (regs[3])
++                      : "a" (leaf), "c" (subleaf) );
++    RAX_sig(sigcontext) = regs[0];
++    RBX_sig(sigcontext) = regs[1];
++    RCX_sig(sigcontext) = regs[2];
++    RDX_sig(sigcontext) = regs[3];
++    RIP_sig(sigcontext) = (ULONG_PTR)(rip + 1);
++    WARN_(seh)( "emulated cpuid skipped by Rosetta at %p (leaf %#x/%#x)\n", rip - 1, leaf, subleaf );
++    return TRUE;
++}
++#endif
++
+ /**********************************************************************
+  *		check_atl_thunk
+  *
+@@ -2437,6 +2480,13 @@ static void segv_handler( int signal, siginfo_t *siginfo, void *sigcontext )
+             leave_handler( ucontext );
+             return;
+         }
++#ifdef __APPLE__
++        if (rec.ExceptionCode == EXCEPTION_ACCESS_VIOLATION && emulate_rosetta_smc_cpuid( ucontext, &rec ))
++        {
++            leave_handler( ucontext );
++            return;
++        }
++#endif
+         if (rec.ExceptionCode == EXCEPTION_ACCESS_VIOLATION &&
+             rec.ExceptionInformation[0] == EXCEPTION_EXECUTE_FAULT)
+         {
+@@ -2846,6 +2896,15 @@ void signal_init_process(void)
+     *(void **)ptr = __wine_syscall_dispatcher;
+ 
+     xstate_extended_features = user_shared_data->XState.EnabledFeatures & ~(UINT64)3;
++#ifdef __APPLE__
++    {
++        int translated = 0;
++        size_t size = sizeof(translated);
++        if (!sysctlbyname( "sysctl.proc_translated", &translated, &size, NULL, 0 ) && translated)
++            is_rosetta2 = TRUE;
++        TRACE( "running under Rosetta 2: %d\n", is_rosetta2 );
++    }
++#endif
+ 
+     if (wow_teb)
+     {
+-- 
+2.39.5 (Apple Git-154)
+

@@ -1,0 +1,2 @@
+GNU libiconv 1.17 (libiconv, libcharset). Copyright the Free Software Foundation, Inc. Licensed under the GNU LGPL version 2.1 or later. Source: https://ftp.gnu.org/gnu/libiconv/libiconv-1.17.tar.gz
+

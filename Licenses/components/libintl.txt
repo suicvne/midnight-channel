@@ -1,0 +1,2 @@
+GNU gettext 0.22.5 runtime (libintl). Copyright the Free Software Foundation, Inc. Licensed under the GNU LGPL version 2.1 or later. Source: https://ftp.gnu.org/gnu/gettext/gettext-0.22.5.tar.xz
+

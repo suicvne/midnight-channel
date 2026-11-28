@@ -1,0 +1,60 @@
+From 51ea78daf5d84fc0500d497e415f3f17f324f13d Mon Sep 17 00:00:00 2001
+From: p4g <p4g@localhost>
+Date: Fri, 27 Nov 2026 08:57:11 -0500
+Subject: [PATCH 2/2] d3dx11: Return E_NOTIMPL from D3DX11CreateThreadPump.
+
+---
+ dlls/d3dx11_42/d3dx11_42.spec | 2 +-
+ dlls/d3dx11_43/async.c        | 9 +++++++++
+ dlls/d3dx11_43/d3dx11_43.spec | 2 +-
+ 3 files changed, 11 insertions(+), 2 deletions(-)
+
+diff --git a/dlls/d3dx11_42/d3dx11_42.spec b/dlls/d3dx11_42/d3dx11_42.spec
+index 4e3d2f4..af20fa9 100644
+--- a/dlls/d3dx11_42/d3dx11_42.spec
++++ b/dlls/d3dx11_42/d3dx11_42.spec
+@@ -25,7 +25,7 @@
+ @ stdcall -import D3DX11CreateTextureFromMemory(ptr ptr long ptr ptr ptr ptr)
+ @ stdcall -import D3DX11CreateTextureFromResourceA(ptr long str ptr ptr ptr ptr)
+ @ stdcall -import D3DX11CreateTextureFromResourceW(ptr long wstr ptr ptr ptr ptr)
+-@ stub D3DX11CreateThreadPump
++@ stdcall -import D3DX11CreateThreadPump(long long ptr)
+ @ stdcall -import D3DX11FilterTexture(ptr ptr long long)
+ @ stdcall -import D3DX11GetImageInfoFromFileA(str ptr ptr ptr)
+ @ stdcall -import D3DX11GetImageInfoFromFileW(wstr ptr ptr ptr)
+diff --git a/dlls/d3dx11_43/async.c b/dlls/d3dx11_43/async.c
+index 074a852..f518c92 100644
+--- a/dlls/d3dx11_43/async.c
++++ b/dlls/d3dx11_43/async.c
+@@ -295,6 +295,15 @@ HRESULT WINAPI D3DX11CreateAsyncMemoryLoader(const void *data, SIZE_T data_size,
+     return S_OK;
+ }
+ 
++HRESULT WINAPI D3DX11CreateThreadPump(UINT io_threads, UINT proc_threads, ID3DX11ThreadPump **pump)
++{
++    FIXME("io_threads %u, proc_threads %u, pump %p stub!\n", io_threads, proc_threads, pump);
++
++    if (pump)
++        *pump = NULL;
++    return E_NOTIMPL;
++}
++
+ HRESULT WINAPI D3DX11CreateAsyncFileLoaderA(const char *filename, ID3DX11DataLoader **loader)
+ {
+     WCHAR *filename_w;
+diff --git a/dlls/d3dx11_43/d3dx11_43.spec b/dlls/d3dx11_43/d3dx11_43.spec
+index 2033d60..ab28150 100644
+--- a/dlls/d3dx11_43/d3dx11_43.spec
++++ b/dlls/d3dx11_43/d3dx11_43.spec
+@@ -25,7 +25,7 @@
+ @ stdcall D3DX11CreateTextureFromMemory(ptr ptr long ptr ptr ptr ptr)
+ @ stdcall D3DX11CreateTextureFromResourceA(ptr long str ptr ptr ptr ptr)
+ @ stdcall D3DX11CreateTextureFromResourceW(ptr long wstr ptr ptr ptr ptr)
+-@ stub D3DX11CreateThreadPump
++@ stdcall D3DX11CreateThreadPump(long long ptr)
+ @ stdcall D3DX11FilterTexture(ptr ptr long long)
+ @ stdcall D3DX11GetImageInfoFromFileA(str ptr ptr ptr)
+ @ stdcall D3DX11GetImageInfoFromFileW(wstr ptr ptr ptr)
+-- 
+2.39.5 (Apple Git-154)
+

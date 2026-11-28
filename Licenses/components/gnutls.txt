@@ -1,0 +1,2 @@
+GnuTLS 3.8.7 (libgnutls, libgnutlsxx). Copyright the GnuTLS authors. Licensed under the GNU LGPL version 2.1 or later. Source: https://www.gnupg.org/ftp/gcrypt/gnutls/v3.8/gnutls-3.8.7.tar.xz
+
