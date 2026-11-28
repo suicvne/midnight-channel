@@ -142,16 +142,30 @@ cmd_import_game() {
   log "import complete"
 }
 
-# Replace steamwebhelper.exe with our shim (re-applied after every Steam self-update).
+# Replace steamwebhelper.exe with our shim (re-applied after every Steam self-update). Only Steam's own binary
+# may be moved to steamwebhelper_real.exe: moving an older shim there makes the shim launch itself forever.
+is_shim() { # our shim has a marker; shims built before the marker existed are ~70 KB (Steam's binary is MBs)
+  grep -qa MIDNIGHT_CHANNEL_WEBHELPER_SHIM "$1" || [ "$(stat -f %z "$1")" -lt 1000000 ]
+}
 install_webhelper_shim() {
-  local shim d
+  local shim d cur real
   shim=$(helper steamwebhelper.exe steamwebhelper-wrapper) || { log "webhelper shim not found"; return 1; }
   for d in "$STEAM_DIR"/bin/cef/cef.win*; do
-    [ -f "$d/steamwebhelper.exe" ] || continue
-    cmp -s "$shim" "$d/steamwebhelper.exe" && continue
-    mv -f "$d/steamwebhelper.exe" "$d/steamwebhelper_real.exe"
-    cp "$shim" "$d/steamwebhelper.exe"
-    log "installed webhelper shim in $(basename "$d")"
+    cur="$d/steamwebhelper.exe" real="$d/steamwebhelper_real.exe"
+    [ -f "$cur" ] || continue
+    cmp -s "$shim" "$cur" && continue
+    if [ -f "$real" ] && is_shim "$real"; then
+      log "$(basename "$d"): steamwebhelper_real.exe is not Steam's binary; leaving it alone (repair Steam's files)"
+      continue
+    fi
+    if is_shim "$cur"; then
+      cp "$shim" "$cur"                    # newer shim; Steam's binary is already in steamwebhelper_real.exe
+      log "updated webhelper shim in $(basename "$d")"
+    else
+      mv -f "$cur" "$real"                 # Steam's binary (fresh install, or Steam updated itself)
+      cp "$shim" "$cur"
+      log "installed webhelper shim in $(basename "$d")"
+    fi
   done
 }
 

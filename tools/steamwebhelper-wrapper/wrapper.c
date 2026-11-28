@@ -24,6 +24,9 @@
 
 #define EXTRA_FLAGS L" --disable-gpu --single-process"
 
+/* Lets midnight-channel.sh tell this shim apart from Steam's real steamwebhelper.exe. */
+__attribute__((used)) static const char shim_marker[] = "MIDNIGHT_CHANNEL_WEBHELPER_SHIM";
+
 /* Skip argv[0] in a raw command line, honouring quotes like CommandLineToArgvW. */
 static const WCHAR *skip_argv0(const WCHAR *cmd)
 {
@@ -46,6 +49,8 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE prev, LPWSTR unused, int show)
 
     if (!GetModuleFileNameW(NULL, real, MAX_PATH)) return 1;
     if (!(slash = wcsrchr(real, L'\\'))) return 1;
+    /* If we were installed as steamwebhelper_real.exe ourselves, launching it would recurse forever. */
+    if (!_wcsicmp(slash + 1, L"steamwebhelper_real.exe")) return 1;
     wcscpy(slash + 1, L"steamwebhelper_real.exe");
 
     const WCHAR *args = skip_argv0(GetCommandLineW());
