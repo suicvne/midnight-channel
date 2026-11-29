@@ -169,6 +169,19 @@ install_webhelper_shim() {
   done
 }
 
+# P4G only keeps reading XInput pads: with a raw DualSense/DualShock 4 it stops polling the pad ~6 s in (after six
+# WMI Win32_PnPEntity scans for an IG_ device). Wine passes Sony pads through raw ("hidraw") by default; DisableHidraw
+# makes winebus expose them through SDL as XInput gamepads instead. winebus reads it when the prefix starts, so restart
+# the prefix (Steam isn't running yet) the first time. A prefix setting, so the Denuvo fingerprint is unaffected.
+use_xinput_controllers() {
+  grep -qs '"DisableHidraw"=dword:00000001' "$WINEPREFIX/system.reg" && return
+  "$WINE" reg add 'HKLM\System\CurrentControlSet\Services\winebus' /v DisableHidraw /t REG_DWORD /d 1 /f >/dev/null 2>&1 ||
+    { log "controllers: could not set winebus DisableHidraw"; return 0; }
+  "$WINESERVER" -k 2>/dev/null || true
+  "$WINESERVER" -w
+  log "controllers: PlayStation pads are now exposed as XInput gamepads"
+}
+
 cmd_steam() {
   need_runtime
   [ -f "$STEAM_DIR/steam.exe" ] || die "Steam is not installed (run setup)"
@@ -180,6 +193,7 @@ cmd_steam() {
   local silent=-silent; [ "${1:-}" = --login ] && silent=
   local lf="$LOGDIR/steam-$(stamp).log"
   install_webhelper_shim || true
+  use_xinput_controllers
   # Steam's CEF under Wine/macOS paints black or off-screen (Wine bug 53802; no cross-process swapchains).
   # Keep CEF on software in a single process, inside a Wine virtual desktop that clamps windows.
   (cd "$STEAM_DIR" && WINEDEBUG=-all nohup "$WINE" explorer "/desktop=MidnightChannel,$MC_DESKTOP" 'C:\Program Files (x86)\Steam\steam.exe' $silent \
