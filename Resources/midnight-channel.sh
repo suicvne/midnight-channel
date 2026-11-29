@@ -216,6 +216,12 @@ cmd_run() {
     [ "$(grep -c 'Logged On' "$cl" 2>/dev/null || true)" -gt "${n:-0}" ] || die "Steam did not log on within 180 s (open Steam and log in first)"
     sleep 5; log "steam logged on"
   fi
+  # P4G recreates its swapchain on scene changes, and DXVK then "restores" Wine's saved display mode even though it
+  # never changed it. When that saved mode is a real one (seen: 1800x1169@60), macOS drops from ProMotion 120 Hz to
+  # 60 Hz mid-game. Emulated modesetting keeps P4G's mode changes inside Wine; the Mac display is never switched.
+  # A prefix setting, not a runtime change, so the Denuvo fingerprint is unaffected.
+  grep -qs '"EmulateModeset"="Y"' "$WINEPREFIX/user.reg" ||
+    "$WINE" reg add 'HKCU\Software\Wine\AppDefaults\P4G.exe\X11 Driver' /v EmulateModeset /t REG_SZ /d Y /f >/dev/null 2>&1 || true
   local lf="$LOGDIR/p4g-$(stamp)" marker; marker=$(mktemp)
   { log "runtime: $MC_RUNTIME ($("$WINE" --version))"; log "prefix: $WINEPREFIX"; log "WINEDEBUG=$WINEDEBUG"
     echo "uname: $(uname -a)"; sw_vers; sysctl -n machdep.cpu.brand_string; } >"$lf.env" 2>&1

@@ -21,6 +21,7 @@ final class Engine: ObservableObject {
 
     let Script = Bundle.main.url(forResource: "midnight-channel", withExtension: "sh")!;
     private var Poller: Timer?;
+    private var PollTicks = 0;
 
     func Yes(_ key: String) -> Bool { Status[key] == "yes" }
 
@@ -28,12 +29,17 @@ final class Engine: ObservableObject {
         URL(fileURLWithPath: Status["home"] ?? NSHomeDirectory() + "/Library/Application Support/Midnight Channel");
     }
 
-    // Poll the cheap status every few seconds, so Steam/game running state stays current:
+    // Poll the cheap status every 10 s, so Steam/game running state stays current. Each check spawns about 15
+    // processes, so while the game runs poll only every 30 s (Run's termination handler refreshes on exit anyway):
     func StartPolling() {
         Refresh(full: false);                    // fast first answer for the checklist
         Refresh(full: true);                     // then the runtime hash for the Denuvo lock
-        Poller = Timer.scheduledTimer(withTimeInterval: 3, repeats: true) { _ in
-            Task { @MainActor in self.Refresh(full: false); }
+        Poller = Timer.scheduledTimer(withTimeInterval: 10, repeats: true) { _ in
+            Task { @MainActor in
+                self.PollTicks += 1;
+                if self.Yes("game_running") && self.PollTicks % 3 != 0 { return; }
+                self.Refresh(full: false);
+            }
         };
     }
 
