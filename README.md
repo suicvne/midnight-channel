@@ -62,6 +62,8 @@ Smaller fixes:
 * Patch `0002`: `D3DX11CreateThreadPump` returns an error instead of aborting the game.
 * A `steamwebhelper.exe` shim keeps Steam's Chromium UI on software rendering, so its windows aren't black.
 * The launcher waits until Steam has logged in before starting the game. Otherwise you get "Unable to initialize SteamAPI".
+* PlayStation controllers reach the game as XInput (Xbox-style) pads. Wine passes them through raw by default, and P4G
+  stops reading a raw DualSense a few seconds in.
 
 The full investigation is in [docs/FINDINGS.md](docs/FINDINGS.md).
 

@@ -105,3 +105,46 @@ Conclusions:
   0 `handle_syscall_fault`, no memset crash.
 - **VERIFIED**: `emulated cpuid skipped by Rosetta` logged 8 times, so patch 0001 *is* exercised. All three patches are needed.
 - Frozen runtime is now `patched-dxvk-sigsys` (`build/runtimes/FROZEN`).
+
+## Controller drops out ~6–10 s in (DualSense over USB, 2026-11-28)
+
+- Symptom: a PS5 controller works for a few seconds after launch, then the game ignores it (lights stay on, Steam still
+  sees the PS button). Replugging gives another few seconds.
+- **VERIFIED** not the cause: Steam Input (forced off per game: same result), the Steam overlay, window focus, or the
+  cable/port. The macOS-kernel USB disconnects seen in the logs were the user replugging.
+- **VERIFIED** (`+dinput,+wbemprox` trace): the pad's HID reports keep arriving at 250 Hz with live button data, but P4G
+  stops calling `GetDeviceState` on it 3 ms after its sixth once-per-second WMI `Win32_PnPEntity` scan (the usual
+  `IsXInputDevice` check reading every `DeviceID`). Keyboard and mouse polling continue. Same after a replug.
+- **VERIFIED** cause: winebus prefers raw passthrough ("hidraw"; on macOS via IOHID) for Sony pads, so the game only gets
+  a raw DualSense with no `IG_` device. winebus log: `ignoring non-hidraw device 054c:0ce6` (the SDL copy).
+- **VERIFIED** fix (user tested): `HKLM\System\CurrentControlSet\Services\winebus` `DisableHidraw`=dword:1. winebus then exposes the
+  pad through SDL as an XInput gamepad (`HID\VID_054C&PID_0CE6&IG_00…`) and the controller keeps working. Applied by
+  `use_xinput_controllers` in `midnight-channel.sh`; a prefix setting, so the Denuvo fingerprint doesn't change.
+
+## Frame drops to ~30 fps (2026-11-29)
+
+- Symptom: in busier scenes the game falls from 60–120 fps to around 30 fps for long stretches, not just brief stutters.
+- **VERIFIED** not the cause: Low Power Mode (off), thermal throttling (none recorded), power source (on AC), display
+  refresh (still 1800x1169@120 thanks to `EmulateModeset`).
+- **VERIFIED** (`sample` of the live process, game main thread, 1 s windows):
+
+  | main thread    | smooth (14:08) | dropping (14:11) |
+  |----------------|----------------|------------------|
+  | `NtDelayExecution` (frame-limiter sleep) | 28% | 0% |
+  | `NtWaitForSingleObject` (server_select) | 24% | 33–36% |
+  | `NtReleaseMutant` (server call) | 14% | 17–18% |
+  | game code | ~30% | 46–47% |
+
+  wineserver used 22–40% CPU at the same time.
+- **VERIFIED** cause: the runtime (Gcenx wine-stable 11.0) has no esync/msync. `WINEMSYNC`/`WINEESYNC` don't appear in
+  its `ntdll.so`, so `WINEESYNC=0 WINEMSYNC=0` in `midnight-channel.sh` has no effect. Each Win32 mutex lock/release
+  and each wait is a round trip to wineserver, which is single-threaded, runs under Rosetta, and is shared with Steam.
+  P4G takes mutexes thousands of times a second, so in heavy scenes the main thread runs out of frame time, and FIFO
+  vsync rounds the missed frames down to the next refresh.
+- Smaller contributors, fixed in `midnight-channel.sh` (launch settings, not runtime changes, so the Denuvo fingerprint
+  doesn't change):
+  - `WINEDEBUG` defaulted to `+seh,+loaddll,+process`. P4G prints ~6 debug strings a second, and `+seh` logs a full
+    register dump for each one (23 MB per 30 min). Default is now `err+all,warn+seh`.
+  - DXVK-macOS async was available but off, so new pipelines compiled while the frame waited. `DXVK_ASYNC=1` is now set.
+- **TODO** real fix: a runtime with msync (Gcenx staging- or CrossOver-based Wine) plus patches 0001–0003. Denuvo will
+  see it as a new machine (counts toward the 3-runtimes-per-24-h guard).

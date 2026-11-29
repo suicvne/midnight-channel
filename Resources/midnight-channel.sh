@@ -36,7 +36,9 @@ WINESERVER="$MC_RUNTIME/bin/wineserver"
 
 # mono/gecko are not needed by Steam or P4G; disabling them avoids install prompts in wineboot.
 export WINEDLLOVERRIDES="${WINEDLLOVERRIDES:-winemenubuilder.exe=d;mscoree=;mshtml=}"
-export WINEDEBUG="${WINEDEBUG:-+seh,+loaddll,+process,err+all}"
+# No trace channels by default: P4G prints ~6 debug strings/s, and +seh dumps registers for each one (~23 MB per
+# 30 min). warn+seh still logs patch 0001's "emulated cpuid" line and the game's debug strings, one line each.
+export WINEDEBUG="${WINEDEBUG:-err+all,warn+seh}"
 export WINEESYNC=0 WINEMSYNC=0
 
 log() { printf '[mc] %s\n' "$*" >&2; }
@@ -240,7 +242,9 @@ cmd_run() {
   { log "runtime: $MC_RUNTIME ($("$WINE" --version))"; log "prefix: $WINEPREFIX"; log "WINEDEBUG=$WINEDEBUG"
     echo "uname: $(uname -a)"; sw_vers; sysctl -n machdep.cpu.brand_string; } >"$lf.env" 2>&1
   log "launching Persona 4 Golden"
-  (cd "$GAME_DIR" && SteamAppId=$APPID SteamGameId=$APPID "$WINE" P4G.exe >"$lf.log" 2>&1) || true
+  # DXVK_ASYNC: compile new pipelines in the background instead of stalling the frame (stutter on new effects).
+  # An environment setting, not a runtime change, so the Denuvo fingerprint is unaffected.
+  (cd "$GAME_DIR" && SteamAppId=$APPID SteamGameId=$APPID DXVK_ASYNC=${DXVK_ASYNC:-1} "$WINE" P4G.exe >"$lf.log" 2>&1) || true
   while p4g_running; do sleep 2; done
   log "P4G exited; log: $lf.log ($(wc -l <"$lf.log" | tr -d ' ') lines)"
   grep -nE 'Unhandled|page fault' "$lf.log" | tail -5 >&2 || true
